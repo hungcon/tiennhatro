@@ -38,7 +38,16 @@
   border-radius: 10px;
 }
 .receipt-payment-details { min-width: 0; }
-.receipt-payment-details h3 { margin: 0; }
+.receipt-qr-mode {
+  max-width: 100%;
+  padding: 3px 5px;
+  color: #145b92;
+  background: #fff;
+  border: 1px solid #c1d7ea;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
 .receipt-payment-bank { margin: 5px 0 14px; color: #4d6680; font-size: 12px; }
 .receipt-payment-bank strong { color: #145b92; }
 .receipt-payment-details dl {
@@ -84,7 +93,7 @@
   .receipt-total strong { font-size: 18px; line-height: 1.25; white-space: nowrap; }
   .receipt-payment { gap: 10px; margin-top: 8px; padding: 9px; }
   .receipt-payment-qr { width: clamp(124px, 37vw, 160px); }
-  .receipt-payment-details h3 { font-size: 13px; line-height: 1.25; }
+  .receipt-qr-mode { font-size: 11px; }
   .receipt-payment-bank { margin: 2px 0 5px; }
   .receipt-payment-branch { display: none; }
   .receipt-payment-details dl { grid-template-columns: minmax(0, 1fr); gap: 0; font-size: 11px; line-height: 1.25; }

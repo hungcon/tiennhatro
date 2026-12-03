@@ -41,7 +41,7 @@ async function loadQrImage(svg, size) {
   return image
 }
 
-export async function downloadReceiptImage({ period, name, room, paid, rows, total, purpose, qr }) {
+export async function downloadReceiptImage({ period, name, room, paid, rows, total, purpose, qr, manualQr }) {
   const modules = qr?.viewBox.baseVal.width
   const qrSize = modules ? Math.floor(216 / modules) * modules : 0
   const qrImage = qrSize ? await loadQrImage(qr, qrSize * scale) : null
@@ -65,7 +65,7 @@ export async function downloadReceiptImage({ period, name, room, paid, rows, tot
     ['Ngân hàng', paymentAccount.bankName],
     ['Chủ tài khoản', paymentAccount.holder],
     ['Số tài khoản', paymentAccount.number],
-    ['Nội dung', purpose],
+    [manualQr ? 'Nội dung gợi ý' : 'Nội dung', purpose],
   ] : []
   context.font = font(17, true)
   const fields = paymentFields.map(([label, value]) => ({ label, lines: wrapText(context, value, detailWidth) }))
@@ -118,7 +118,8 @@ export async function downloadReceiptImage({ period, name, room, paid, rows, tot
     if (qrImage) context.drawImage(qrImage, paymentX, y + Math.floor((paymentHeight - qrSize) / 2), qrSize, qrSize)
     const detailsX = paymentX + (qrImage ? qrSize + 18 : 0)
     let detailsY = y + 16
-    text(qrImage ? 'Quét VietQR' : 'Thông tin chuyển khoản', detailsX, detailsY, 19, '#145b92', true)
+    const paymentTitle = qrImage ? (manualQr ? 'VietQR nhập tay' : 'Quét VietQR') : 'Thông tin chuyển khoản'
+    text(paymentTitle, detailsX, detailsY, 19, '#145b92', true)
     detailsY += 27
     for (const field of fields) {
       text(field.label, detailsX, detailsY, 14, '#4d6680')
@@ -136,7 +137,7 @@ export async function downloadReceiptImage({ period, name, room, paid, rows, tot
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   const tenantSlug = name.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').slice(0, 60).replace(/^-+|-+$/g, '')
-  link.download = ['phieu', period.replace('/', '-'), tenantSlug].filter(Boolean).join('-') + '.png'
+  link.download = ['phieu', period.replace('/', '-'), tenantSlug, manualQr && purpose ? 'nhap-tay' : ''].filter(Boolean).join('-') + '.png'
   link.href = url
   document.body.appendChild(link)
   try {

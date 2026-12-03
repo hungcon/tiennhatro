@@ -37,14 +37,21 @@ export function billTransferPurpose(bill, household) {
   return [prefix, label.slice(0, labelLimit).trimEnd(), period].filter(Boolean).join(' ')
 }
 
-export function createVietQr({ bankId, number }, amount, purpose) {
-  const amountText = String(amount)
-  if (!/^[1-9][0-9]{0,12}$/.test(amountText)) return null
-
+function encodeVietQr({ bankId, number }, amountText, purpose) {
   const account = field('00', bankId) + field('01', number)
   const recipient = field('00', 'A000000727') + field('01', account) + field('02', 'QRIBFTTA')
-  const payload = field('00', '01') + field('01', '12') + field('38', recipient)
-    + field('53', '704') + field('54', amountText) + field('58', 'VN')
-    + field('62', field('08', purpose)) + '6304'
+  const payload = field('00', '01') + field('01', amountText ? '12' : '11') + field('38', recipient)
+    + field('53', '704') + (amountText ? field('54', amountText) : '') + field('58', 'VN')
+    + (purpose ? field('62', field('08', purpose)) : '') + '6304'
   return payload + checksum(payload)
+}
+
+export function createVietQr(account, amount, purpose) {
+  const amountText = String(amount)
+  if (!/^[1-9][0-9]{0,12}$/.test(amountText)) return null
+  return encodeVietQr(account, amountText, purpose)
+}
+
+export function createAccountVietQr(account) {
+  return encodeVietQr(account)
 }

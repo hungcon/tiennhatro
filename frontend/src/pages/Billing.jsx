@@ -4,7 +4,7 @@ import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, Downloa
 import axios from 'axios'
 import QRCode from 'qrcode.react'
 import dayjs from 'dayjs'
-import { billTransferPurpose, createVietQr, paymentAccount } from '../vietqr'
+import { billTransferPurpose, createAccountVietQr, createVietQr, paymentAccount } from '../vietqr'
 import { downloadReceiptImage } from '../receiptImage'
 
 const API = import.meta.env.VITE_API_URL || '/api'
@@ -72,6 +72,7 @@ function ManualForm({ form, householdOptions, bills, households }) {
 function Receipt({ bill, household, onPaid, onDelete, onSave, startEditing }) {
   const [editing, setEditing] = useState(startEditing); const [editForm] = Form.useForm(); const a = bill.amounts || {}; const u = bill.usage || {}
   const [downloading, setDownloading] = useState(false)
+  const [manualQr, setManualQr] = useState(false)
   const receiptRef = useRef(null)
   const period = `${String(bill.month).padStart(2, '0')}/${bill.year}`
   const room = household?.room || '—'
@@ -81,7 +82,8 @@ function Receipt({ bill, household, onPaid, onDelete, onSave, startEditing }) {
   // Use the same displayed amount and transfer purpose for the receipt and the image.
   const amount = Number(Number(a.total).toLocaleString('en-US', { useGrouping: false }))
   const purpose = !paid && amount > 0 ? billTransferPurpose(bill, household) : null
-  const qr = purpose ? createVietQr(paymentAccount, amount, purpose) : null
+  const prefilledQr = purpose ? createVietQr(paymentAccount, amount, purpose) : null
+  const qr = manualQr && purpose ? createAccountVietQr(paymentAccount) : prefilledQr
   useEffect(() => { if (startEditing) { editForm.setFieldsValue({ electricOld: u.electricOld, electricNew: u.electricNew, waterOld: u.waterOld, waterNew: u.waterNew, rent: a.rent, lightingUnits: u.lightingUnits }); setEditing(true) } }, [startEditing, bill.id])
   const startEdit = () => { editForm.setFieldsValue({ electricOld: u.electricOld, electricNew: u.electricNew, waterOld: u.waterOld, waterNew: u.waterNew, rent: a.rent, lightingUnits: u.lightingUnits }); setEditing(true) }
   const unitPrice = (amount, units) => units ? Math.round(Number(amount || 0) / units) : 0
@@ -96,7 +98,7 @@ function Receipt({ bill, household, onPaid, onDelete, onSave, startEditing }) {
     setDownloading(true)
     try {
       await downloadReceiptImage({
-        period, name, room, paid, total, purpose,
+        period, name, room, paid, total, purpose, manualQr,
         rows: rows.map(([, label, detail, value]) => ({ label, detail, amount: money(value) })),
         qr: receiptRef.current.querySelector('.receipt-payment-qr'),
       })
@@ -111,7 +113,14 @@ function Receipt({ bill, household, onPaid, onDelete, onSave, startEditing }) {
     {editing ? <><Divider /><ManualFields form={editForm} /><div className="receipt-actions"><Button onClick={() => setEditing(false)}>Huỷ</Button><Button type="primary" onClick={() => editForm.validateFields().then(values => { onSave(values); setEditing(false) })}>Lưu thay đổi</Button></div></> : <>
       <div className="receipt-lines">{rows.map(([icon, label, detail, amount]) => <div className="receipt-line" key={label}><span className="line-icon">{icon}</span><span><b>{label}</b>{detail && <small>{detail}</small>}</span><b>{money(amount)}</b></div>)}</div>
       <div className="receipt-total"><span>Tổng tiền cần thanh toán</span><strong>{total}</strong></div>
-      {purpose && <ReceiptPayment purpose={purpose} qr={qr} amount={amount} />}
+      {purpose && <ReceiptPayment
+        purpose={purpose}
+        qr={qr}
+        amount={amount}
+        canPrefill={!!prefilledQr}
+        manualQr={manualQr}
+        onModeChange={setManualQr}
+      />}
       <div className="receipt-actions receipt-view-actions">
         <Button className="receipt-download" type="primary" icon={<DownloadOutlined />} loading={downloading} onClick={download}>Tải phiếu</Button>
         {!paid && <>
@@ -126,8 +135,8 @@ function Receipt({ bill, household, onPaid, onDelete, onSave, startEditing }) {
   </div>
 }
 
-function ReceiptPayment({ purpose, qr, amount }) {
-  return <section className="receipt-payment" aria-labelledby="receipt-payment-title">
+function ReceiptPayment({ purpose, qr, amount, canPrefill, manualQr, onModeChange }) {
+  return <section className="receipt-payment" aria-label="Thông tin chuyển khoản">
     {qr && <QRCode
       className="receipt-payment-qr"
       value={qr}
@@ -136,17 +145,25 @@ function ReceiptPayment({ purpose, qr, amount }) {
       includeMargin
       renderAs="svg"
       role="img"
-      aria-label={`Mã VietQR chuyển khoản ${money(amount)} đến ${paymentAccount.holder}`}
+      aria-label={manualQr
+        ? `Mã VietQR nhập tay số tiền và nội dung chuyển khoản đến ${paymentAccount.holder}`
+        : `Mã VietQR chuyển khoản ${money(amount)} đến ${paymentAccount.holder}`}
     />}
     <div className="receipt-payment-details">
-      <h3 id="receipt-payment-title">{qr ? 'Quét VietQR' : 'Thông tin chuyển khoản'}</h3>
+      <select className="receipt-qr-mode" aria-label="Kiểu mã VietQR" value={manualQr ? 'manual' : 'prefilled'}
+        onChange={event => onModeChange(event.target.value === 'manual')}>
+        <option value="prefilled">{canPrefill ? 'VietQR điền sẵn' : 'Thông tin chuyển khoản'}</option>
+        <option value="manual">VietQR nhập tay</option>
+      </select>
       <p className="receipt-payment-bank"><strong>{paymentAccount.bankName}</strong><span className="receipt-payment-branch"> · {paymentAccount.branch}</span></p>
       <dl>
         <dt>Chủ tài khoản</dt><dd>{paymentAccount.holder}</dd>
         <dt>Số tài khoản</dt><dd>{paymentAccount.number}</dd>
-        <dt>Nội dung</dt><dd>{purpose}</dd>
+        <dt>{manualQr ? 'Nội dung gợi ý' : 'Nội dung'}</dt><dd>{purpose}</dd>
       </dl>
-      <p className="receipt-payment-hint">{qr ? 'Kiểm tra người nhận và số tiền trước khi xác nhận.' : 'Số tiền trên phiếu chưa thể điền qua VietQR. Vui lòng kiểm tra lại tổng tiền trước khi chuyển khoản.'}</p>
+      <p className="receipt-payment-hint">{manualQr ? 'Sau khi quét, nhập số tiền và nội dung trên ứng dụng ngân hàng.' : qr
+        ? 'Kiểm tra người nhận và số tiền trước khi xác nhận.'
+        : 'Chọn VietQR nhập tay để điền số tiền và nội dung trên ứng dụng ngân hàng.'}</p>
     </div>
   </section>
 }
