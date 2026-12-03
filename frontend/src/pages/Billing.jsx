@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Card, Form, Select, InputNumber, Button, Table, Modal, DatePicker, Row, Col, Tag, message, Popconfirm, Divider } from 'antd'
-import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ThunderboltOutlined, DropboxOutlined, HomeOutlined, EditOutlined } from '@ant-design/icons'
+import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, DownloadOutlined, ThunderboltOutlined, DropboxOutlined, HomeOutlined, EditOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import QRCode from 'qrcode.react'
 import dayjs from 'dayjs'
 import { billTransferPurpose, createVietQr, paymentAccount } from '../vietqr'
+import { downloadReceiptImage } from '../receiptImage'
 
 const API = import.meta.env.VITE_API_URL || '/api'
 const money = value => `${Number(value || 0).toLocaleString('vi-VN')} đ`
@@ -70,6 +71,17 @@ function ManualForm({ form, householdOptions, bills, households }) {
 
 function Receipt({ bill, household, onPaid, onDelete, onSave, startEditing }) {
   const [editing, setEditing] = useState(startEditing); const [editForm] = Form.useForm(); const a = bill.amounts || {}; const u = bill.usage || {}
+  const [downloading, setDownloading] = useState(false)
+  const receiptRef = useRef(null)
+  const period = `${String(bill.month).padStart(2, '0')}/${bill.year}`
+  const room = household?.room || '—'
+  const name = household?.name || 'Hộ thuê'
+  const paid = bill.status === 'paid'
+  const total = money(a.total)
+  // Use the same displayed amount and transfer purpose for the receipt and the image.
+  const amount = Number(Number(a.total).toLocaleString('en-US', { useGrouping: false }))
+  const purpose = !paid && amount > 0 ? billTransferPurpose(bill, household) : null
+  const qr = purpose ? createVietQr(paymentAccount, amount, purpose) : null
   useEffect(() => { if (startEditing) { editForm.setFieldsValue({ electricOld: u.electricOld, electricNew: u.electricNew, waterOld: u.waterOld, waterNew: u.waterNew, rent: a.rent, lightingUnits: u.lightingUnits }); setEditing(true) } }, [startEditing, bill.id])
   const startEdit = () => { editForm.setFieldsValue({ electricOld: u.electricOld, electricNew: u.electricNew, waterOld: u.waterOld, waterNew: u.waterNew, rent: a.rent, lightingUnits: u.lightingUnits }); setEditing(true) }
   const unitPrice = (amount, units) => units ? Math.round(Number(amount || 0) / units) : 0
@@ -77,26 +89,44 @@ function Receipt({ bill, household, onPaid, onDelete, onSave, startEditing }) {
   const rows = [
     [<ThunderboltOutlined />, 'Tiền điện', `${u.electricOld ?? 0} → ${u.electricNew ?? 0} kWh · ${electricUnits} kWh × ${money(unitPrice(a.electric, electricUnits))}/kWh`, a.electric],
     [<DropboxOutlined />, 'Tiền nước', `${u.waterOld ?? 0} → ${u.waterNew ?? 0} m³ · ${waterUnits} m³ × ${money(unitPrice(a.water, waterUnits))}/m³`, a.water],
-    [<HomeOutlined />, 'Tiền nhà', 'Theo thỏa thuận', a.rent],
+    [<HomeOutlined />, 'Tiền nhà', null, a.rent],
     ['✦', 'Chiếu sáng', `${lightingUnits} phần × ${money(unitPrice(a.lighting, lightingUnits))}/phần`, a.lighting],
   ]
-  return <div className="receipt"><div className="receipt-heading"><div><span className="eyebrow">PHIẾU THANH TOÁN</span><h2>Tháng {String(bill.month).padStart(2, '0')}/{bill.year}</h2><p>Phòng {household?.room || '—'} · {household?.name || 'Hộ thuê'}</p></div><Tag color={bill.status === 'paid' ? 'success' : 'gold'}>{bill.status === 'paid' ? 'ĐÃ THANH TOÁN' : 'CHỜ THANH TOÁN'}</Tag></div>
+  const download = async () => {
+    setDownloading(true)
+    try {
+      await downloadReceiptImage({
+        period, name, room, paid, total, purpose,
+        rows: rows.map(([, label, detail, value]) => ({ label, detail, amount: money(value) })),
+        qr: receiptRef.current.querySelector('.receipt-payment-qr'),
+      })
+    } catch {
+      message.error('Không thể tải ảnh phiếu. Vui lòng thử lại.')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  return <div className="receipt" ref={receiptRef}><div className="receipt-heading"><div><span className="eyebrow">PHIẾU THANH TOÁN</span><h2>Tháng {period}</h2><p>Phòng {room} · {name}</p></div><Tag color={paid ? 'success' : 'gold'}>{paid ? 'ĐÃ THANH TOÁN' : 'CHỜ THANH TOÁN'}</Tag></div>
     {editing ? <><Divider /><ManualFields form={editForm} /><div className="receipt-actions"><Button onClick={() => setEditing(false)}>Huỷ</Button><Button type="primary" onClick={() => editForm.validateFields().then(values => { onSave(values); setEditing(false) })}>Lưu thay đổi</Button></div></> : <>
-      <div className="receipt-lines">{rows.map(([icon, label, detail, amount]) => <div className="receipt-line" key={label}><span className="line-icon">{icon}</span><span><b>{label}</b><small>{detail}</small></span><b>{money(amount)}</b></div>)}</div>
-      <div className="receipt-total"><span>Tổng tiền cần thanh toán</span><strong>{money(a.total)}</strong></div>
-      {bill.status !== 'paid' && <ReceiptPayment bill={bill} household={household} />}
-      <div className="receipt-actions">{bill.status !== 'paid' && <><Button icon={<EditOutlined />} onClick={startEdit}>Sửa phiếu</Button><Button type="primary" icon={<CheckCircleOutlined />} onClick={onPaid}>Xác nhận đã thanh toán</Button></>}<Popconfirm title="Xoá phiếu này?" description="Thao tác không thể hoàn tác." onConfirm={onDelete}><Button danger icon={<DeleteOutlined />}>Xoá phiếu</Button></Popconfirm></div>
+      <div className="receipt-lines">{rows.map(([icon, label, detail, amount]) => <div className="receipt-line" key={label}><span className="line-icon">{icon}</span><span><b>{label}</b>{detail && <small>{detail}</small>}</span><b>{money(amount)}</b></div>)}</div>
+      <div className="receipt-total"><span>Tổng tiền cần thanh toán</span><strong>{total}</strong></div>
+      {purpose && <ReceiptPayment purpose={purpose} qr={qr} amount={amount} />}
+      <div className="receipt-actions receipt-view-actions">
+        <Button className="receipt-download" type="primary" icon={<DownloadOutlined />} loading={downloading} onClick={download}>Tải phiếu</Button>
+        {!paid && <>
+          <Button icon={<EditOutlined />} onClick={startEdit}><span>Sửa<span className="receipt-action-suffix"> phiếu</span></span></Button>
+          <Button icon={<CheckCircleOutlined />} aria-label="Đánh dấu đã thu" onClick={onPaid}>Đã thu</Button>
+        </>}
+        <Popconfirm title="Xoá phiếu này?" description="Thao tác không thể hoàn tác." onConfirm={onDelete}>
+          <Button danger icon={<DeleteOutlined />}><span>Xoá<span className="receipt-action-suffix"> phiếu</span></span></Button>
+        </Popconfirm>
+      </div>
     </>}
   </div>
 }
 
-function ReceiptPayment({ bill, household }) {
-  // Match the precision of the displayed total and discard floating-point noise.
-  const amount = Number(Number(bill.amounts?.total).toLocaleString('en-US', { useGrouping: false }))
-  if (!(amount > 0)) return null
-
-  const purpose = billTransferPurpose(bill, household)
-  const qr = createVietQr(paymentAccount, amount, purpose)
+function ReceiptPayment({ purpose, qr, amount }) {
   return <section className="receipt-payment" aria-labelledby="receipt-payment-title">
     {qr && <QRCode
       className="receipt-payment-qr"
@@ -109,8 +139,8 @@ function ReceiptPayment({ bill, household }) {
       aria-label={`Mã VietQR chuyển khoản ${money(amount)} đến ${paymentAccount.holder}`}
     />}
     <div className="receipt-payment-details">
-      <h3 id="receipt-payment-title">{qr ? 'Quét VietQR để thanh toán' : 'Thông tin chuyển khoản'}</h3>
-      <p className="receipt-payment-bank"><strong>{paymentAccount.bankName}</strong> · {paymentAccount.branch}</p>
+      <h3 id="receipt-payment-title">{qr ? 'Quét VietQR' : 'Thông tin chuyển khoản'}</h3>
+      <p className="receipt-payment-bank"><strong>{paymentAccount.bankName}</strong><span className="receipt-payment-branch"> · {paymentAccount.branch}</span></p>
       <dl>
         <dt>Chủ tài khoản</dt><dd>{paymentAccount.holder}</dd>
         <dt>Số tài khoản</dt><dd>{paymentAccount.number}</dd>
