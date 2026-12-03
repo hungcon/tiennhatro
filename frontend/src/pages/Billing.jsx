@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Card, Form, Select, InputNumber, Button, Table, Modal, DatePicker, Row, Col, Tag, message, Popconfirm, Divider } from 'antd'
+import { Card, Form, Select, InputNumber, Button, Table, Modal, DatePicker, Row, Col, Tag, message, Popconfirm, Divider, Radio } from 'antd'
 import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, DownloadOutlined, ThunderboltOutlined, DropboxOutlined, HomeOutlined, EditOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import QRCode from 'qrcode.react'
@@ -43,7 +43,16 @@ export default function Billing() {
       <div className="form-hint">Phiếu tháng này đã được tạo sẵn. Chỉ số cũ được lấy tự động từ chỉ số mới của tháng trước; tiền nhà, chiếu sáng và đơn giá được áp dụng tự động.</div>
     </Card>
     <Card className="surface-card" title={<div><span className="eyebrow">DANH SÁCH PHIẾU</span><h3>{bills.length} phiếu trong tháng</h3></div>}><div className="desktop-table"><Table columns={columns} dataSource={bills} rowKey="id" pagination={{ pageSize: 8 }} scroll={{ x: 820 }} /></div><div className="mobile-record-list">{bills.map(b => <article className="mobile-record" key={b.id}><div className="mobile-record-top"><div><span className="room-pill">{b.household?.room || households.find(h => h.id === b.householdId)?.room || '—'}</span><b>{b.household?.name || households.find(h => h.id === b.householdId)?.name || 'Hộ đã xoá'}</b></div><Tag color={b.status === 'paid' ? 'success' : 'gold'}>{b.status === 'paid' ? 'Đã thanh toán' : 'Chờ thanh toán'}</Tag></div><div className="mobile-record-meta"><span>⚡ {b.usage?.electricOld ?? 0} → {b.usage?.electricNew ?? 0}</span><span>💧 {b.usage?.waterOld ?? 0} → {b.usage?.waterNew ?? 0}</span></div><div className="mobile-record-total"><span>Tổng cần đóng</span><b>{money(b.amounts?.total)}</b></div><div className="mobile-record-actions"><Button onClick={() => { setEditOnOpen(false); setSelected(b) }}>Xem</Button>{b.status !== 'paid' && <Button type="primary" ghost onClick={() => { setEditOnOpen(true); setSelected(b) }}>Sửa</Button>}<Popconfirm title="Xoá phiếu này?" onConfirm={() => remove(b.id)}><Button danger type="text">Xoá</Button></Popconfirm></div></article>)}</div></Card>
-    <Modal open={!!selected} onCancel={() => { setSelected(null); setEditOnOpen(false) }} footer={null} width={720} className="receipt-modal">{selected && <Receipt bill={selected} startEditing={editOnOpen} household={selected.household || households.find(h => h.id === selected.householdId)} onPaid={() => updateStatus(selected, 'paid')} onDelete={() => remove(selected.id)} onSave={values => updateBill(selected, values)} />}</Modal>
+    <Modal
+      open={!!selected}
+      onCancel={() => { setSelected(null); setEditOnOpen(false) }}
+      footer={null}
+      width={720}
+      className="receipt-modal"
+      wrapClassName="receipt-modal-wrap"
+    >
+      {selected && <Receipt bill={selected} startEditing={editOnOpen} household={selected.household || households.find(h => h.id === selected.householdId)} onPaid={() => updateStatus(selected, 'paid')} onDelete={() => remove(selected.id)} onSave={values => updateBill(selected, values)} />}
+    </Modal>
     <Modal open={manualOpen} title="Tạo phiếu thu thủ công" okText="Lưu phiếu" cancelText="Huỷ" onCancel={() => setManualOpen(false)} onOk={() => manualForm.validateFields().then(createManual)} width={700}>
       <ManualForm form={manualForm} householdOptions={householdOptions} bills={bills} households={households} />
     </Modal>
@@ -150,11 +159,17 @@ function ReceiptPayment({ purpose, qr, amount, canPrefill, manualQr, onModeChang
         : `Mã VietQR chuyển khoản ${money(amount)} đến ${paymentAccount.holder}`}
     />}
     <div className="receipt-payment-details">
-      <select className="receipt-qr-mode" aria-label="Kiểu mã VietQR" value={manualQr ? 'manual' : 'prefilled'}
-        onChange={event => onModeChange(event.target.value === 'manual')}>
-        <option value="prefilled">{canPrefill ? 'VietQR điền sẵn' : 'Thông tin chuyển khoản'}</option>
-        <option value="manual">VietQR nhập tay</option>
-      </select>
+      <Radio.Group
+        className="receipt-qr-mode"
+        aria-label="Kiểu mã VietQR"
+        size="small"
+        buttonStyle="solid"
+        value={manualQr ? 'manual' : 'prefilled'}
+        onChange={event => onModeChange(event.target.value === 'manual')}
+      >
+        <Radio.Button value="prefilled">{canPrefill ? 'Điền sẵn' : 'Thông tin'}</Radio.Button>
+        <Radio.Button value="manual">Nhập tay</Radio.Button>
+      </Radio.Group>
       <p className="receipt-payment-bank"><strong>{paymentAccount.bankName}</strong><span className="receipt-payment-branch"> · {paymentAccount.branch}</span></p>
       <dl>
         <dt>Chủ tài khoản</dt><dd>{paymentAccount.holder}</dd>
