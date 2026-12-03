@@ -4,6 +4,7 @@ import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, Thunder
 import axios from 'axios'
 import QRCode from 'qrcode.react'
 import dayjs from 'dayjs'
+import { billTransferPurpose, createVietQr, paymentAccount } from '../vietqr'
 
 const API = import.meta.env.VITE_API_URL || '/api'
 const money = value => `${Number(value || 0).toLocaleString('vi-VN')} đ`
@@ -79,10 +80,45 @@ function Receipt({ bill, household, onPaid, onDelete, onSave, startEditing }) {
     [<HomeOutlined />, 'Tiền nhà', 'Theo thỏa thuận', a.rent],
     ['✦', 'Chiếu sáng', `${lightingUnits} phần × ${money(unitPrice(a.lighting, lightingUnits))}/phần`, a.lighting],
   ]
-  const transfer = `Chuyen khoan tien tro ${String(household?.room || '')} ${bill.month}/${bill.year} ${a.total || 0}`
   return <div className="receipt"><div className="receipt-heading"><div><span className="eyebrow">PHIẾU THANH TOÁN</span><h2>Tháng {String(bill.month).padStart(2, '0')}/{bill.year}</h2><p>Phòng {household?.room || '—'} · {household?.name || 'Hộ thuê'}</p></div><Tag color={bill.status === 'paid' ? 'success' : 'gold'}>{bill.status === 'paid' ? 'ĐÃ THANH TOÁN' : 'CHỜ THANH TOÁN'}</Tag></div>
-    {editing ? <><Divider /><ManualFields form={editForm} /><div className="receipt-actions"><Button onClick={() => setEditing(false)}>Huỷ</Button><Button type="primary" onClick={() => editForm.validateFields().then(values => { onSave(values); setEditing(false) })}>Lưu thay đổi</Button></div></> : <><div className="receipt-lines">{rows.map(([icon, label, detail, amount]) => <div className="receipt-line" key={label}><span className="line-icon">{icon}</span><span><b>{label}</b><small>{detail}</small></span><b>{money(amount)}</b></div>)}</div><div className="receipt-total"><span>Tổng tiền cần thanh toán</span><strong>{money(a.total)}</strong></div><Divider /><div className="payment-box"><div className="qr-wrap"><QRCode value={transfer} size={126} /></div><div><span className="eyebrow">THANH TOÁN CHUYỂN KHOẢN</span><h3>Quét mã QR để thanh toán</h3><p>Nội dung: <b>{transfer}</b></p><p className="muted">Vui lòng kiểm tra số tiền trước khi xác nhận.</p></div></div><div className="receipt-actions">{bill.status !== 'paid' && <><Button icon={<EditOutlined />} onClick={startEdit}>Sửa phiếu</Button><Button type="primary" icon={<CheckCircleOutlined />} onClick={onPaid}>Xác nhận đã thanh toán</Button></>}<Popconfirm title="Xoá phiếu này?" description="Thao tác không thể hoàn tác." onConfirm={onDelete}><Button danger icon={<DeleteOutlined />}>Xoá phiếu</Button></Popconfirm></div></>}
+    {editing ? <><Divider /><ManualFields form={editForm} /><div className="receipt-actions"><Button onClick={() => setEditing(false)}>Huỷ</Button><Button type="primary" onClick={() => editForm.validateFields().then(values => { onSave(values); setEditing(false) })}>Lưu thay đổi</Button></div></> : <>
+      <div className="receipt-lines">{rows.map(([icon, label, detail, amount]) => <div className="receipt-line" key={label}><span className="line-icon">{icon}</span><span><b>{label}</b><small>{detail}</small></span><b>{money(amount)}</b></div>)}</div>
+      <div className="receipt-total"><span>Tổng tiền cần thanh toán</span><strong>{money(a.total)}</strong></div>
+      {bill.status !== 'paid' && <ReceiptPayment bill={bill} household={household} />}
+      <div className="receipt-actions">{bill.status !== 'paid' && <><Button icon={<EditOutlined />} onClick={startEdit}>Sửa phiếu</Button><Button type="primary" icon={<CheckCircleOutlined />} onClick={onPaid}>Xác nhận đã thanh toán</Button></>}<Popconfirm title="Xoá phiếu này?" description="Thao tác không thể hoàn tác." onConfirm={onDelete}><Button danger icon={<DeleteOutlined />}>Xoá phiếu</Button></Popconfirm></div>
+    </>}
   </div>
+}
+
+function ReceiptPayment({ bill, household }) {
+  // Match the precision of the displayed total and discard floating-point noise.
+  const amount = Number(Number(bill.amounts?.total).toLocaleString('en-US', { useGrouping: false }))
+  if (!(amount > 0)) return null
+
+  const purpose = billTransferPurpose(bill, household)
+  const qr = createVietQr(paymentAccount, amount, purpose)
+  return <section className="receipt-payment" aria-labelledby="receipt-payment-title">
+    {qr && <QRCode
+      className="receipt-payment-qr"
+      value={qr}
+      size={216}
+      level="M"
+      includeMargin
+      renderAs="svg"
+      role="img"
+      aria-label={`Mã VietQR chuyển khoản ${money(amount)} đến ${paymentAccount.holder}`}
+    />}
+    <div className="receipt-payment-details">
+      <h3 id="receipt-payment-title">{qr ? 'Quét VietQR để thanh toán' : 'Thông tin chuyển khoản'}</h3>
+      <p className="receipt-payment-bank"><strong>{paymentAccount.bankName}</strong> · {paymentAccount.branch}</p>
+      <dl>
+        <dt>Chủ tài khoản</dt><dd>{paymentAccount.holder}</dd>
+        <dt>Số tài khoản</dt><dd>{paymentAccount.number}</dd>
+        <dt>Nội dung</dt><dd>{purpose}</dd>
+      </dl>
+      <p className="receipt-payment-hint">{qr ? 'Kiểm tra người nhận và số tiền trước khi xác nhận.' : 'Số tiền trên phiếu chưa thể điền qua VietQR. Vui lòng kiểm tra lại tổng tiền trước khi chuyển khoản.'}</p>
+    </div>
+  </section>
 }
 
 function ManualFields({ form }) { return <Form form={form} layout="vertical"><Row gutter={14}><Col xs={12}><Form.Item name="electricOld" label="Điện cũ" rules={[{ required: true }]}><InputNumber min={0} className="full-width" /></Form.Item></Col><Col xs={12}><Form.Item name="electricNew" label="Điện mới" rules={[{ required: true }]}><InputNumber min={0} className="full-width" /></Form.Item></Col><Col xs={12}><Form.Item name="waterOld" label="Nước cũ" rules={[{ required: true }]}><InputNumber min={0} className="full-width" /></Form.Item></Col><Col xs={12}><Form.Item name="waterNew" label="Nước mới" rules={[{ required: true }]}><InputNumber min={0} className="full-width" /></Form.Item></Col><Col xs={12}><Form.Item name="rent" label="Tiền nhà"><InputNumber min={0} className="full-width" /></Form.Item></Col><Col xs={12}><Form.Item name="lightingUnits" label="Số phần chiếu sáng"><InputNumber min={0} className="full-width" /></Form.Item></Col></Row></Form> }
