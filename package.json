@@ -4,6 +4,6 @@
   "scripts": {
     "build": "npm --prefix frontend run build",
     "dev": "npx --yes wrangler@4.165.0 dev",
-    "deploy": "bash cloudflare/deploy.sh"
+    "deploy": "npx --yes wrangler@4.165.0 deploy"
   }
 }

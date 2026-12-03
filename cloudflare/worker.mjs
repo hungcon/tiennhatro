@@ -7,15 +7,6 @@ const backupRequestLimit = 4 * 1024 * 1024;
 
 export default {
   async fetch(request, env) {
-    if (!env.ADMIN_PASSWORD) {
-      return json({ error: 'Hãy cấu hình secret ADMIN_PASSWORD cho Worker.' }, 503);
-    }
-    if (!await isAuthorized(request, env.ADMIN_PASSWORD)) {
-      return json({ error: 'Vui lòng đăng nhập.' }, 401, {
-        'WWW-Authenticate': 'Basic realm="Tien Nha Tro", charset="UTF-8"'
-      });
-    }
-
     const url = new URL(request.url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       if (request.headers.get('Sec-Fetch-Site') === 'cross-site' ||
@@ -84,25 +75,6 @@ export class RentalData extends DurableObject {
 
 function json(body, status = 200, headers = {}) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
-}
-
-async function isAuthorized(request, password) {
-  const encoded = request.headers.get('Authorization')?.match(/^Basic ([a-z0-9+/=]+)$/i)?.[1];
-  if (!encoded) return false;
-
-  let provided;
-  try {
-    provided = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
-  } catch {
-    return false;
-  }
-
-  const expected = new TextEncoder().encode(`admin:${password}`);
-  const [providedHash, expectedHash] = await Promise.all([
-    crypto.subtle.digest('SHA-256', provided),
-    crypto.subtle.digest('SHA-256', expected)
-  ]);
-  return crypto.subtle.timingSafeEqual(providedHash, expectedHash);
 }
 
 async function readJson(request, limit = jsonRequestLimit) {

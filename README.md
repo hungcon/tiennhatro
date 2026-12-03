@@ -6,10 +6,11 @@ Bản Cloudflare dùng một Worker phục vụ React và `/api` trên cùng tê
 
 1. Tạo hoặc kết nối Worker `tiennhatro-app` với repo GitHub. Đặt **Root directory** tại thư mục chứa `wrangler.jsonc`, dùng `/` nếu đây là gốc repo.
 2. Đặt **Build command** thành `npm --prefix frontend ci && npm run build`. Đặt **Deploy command** thành `npm run deploy`.
-3. Trong **Settings → Build → Variables and secrets**, thêm `ADMIN_PASSWORD` kiểu **Secret** với mật khẩu quản trị. `npm run deploy` chuyển giá trị này thành secret của Worker. Bạn cũng có thể để trống ở phần Build và đặt secret trực tiếp trong **Settings → Variables and Secrets** của Worker. [Tài liệu Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Tài liệu Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
-4. Push lên nhánh production đã kết nối. Wrangler tự tạo SQLite Durable Object lần đầu. Mở URL của Worker và đăng nhập bằng tên `admin` cùng mật khẩu đã đặt.
+3. Push lên nhánh production đã kết nối. Wrangler tự tạo SQLite Durable Object lần đầu. Mở URL của Worker để sử dụng ứng dụng.
 
 Frontend mặc định gọi `/api` trên cùng tên miền. Các lần cập nhật Worker dùng lại cơ sở dữ liệu đã có. Giữ nguyên tên Worker và binding khi deploy bản mới.
+
+Worker cho phép truy cập trực tiếp vào giao diện và API. Nếu URL của Worker công khai, người truy cập có thể xem và chỉnh sửa dữ liệu, tải bản sao lưu hoặc gửi tệp khôi phục.
 
 ## Chạy local
 
@@ -18,10 +19,10 @@ Dùng Node.js 24. Chạy từ thư mục gốc của dự án.
 ```bash
 npm --prefix frontend ci
 npm run build
-npm run dev -- --var ADMIN_PASSWORD:local-test-only
+npm run dev
 ```
 
-Mở `http://localhost:8787` với tên `admin`, mật khẩu `local-test-only`. Wrangler lưu dữ liệu của phiên local dưới `.wrangler/`.
+Mở `http://localhost:8787`. Wrangler lưu dữ liệu của phiên local dưới `.wrangler/`.
 
 ## Nhập dữ liệu đầu kỳ
 
@@ -31,10 +32,10 @@ Khi lập phiếu, hệ thống dùng chỉ số bàn giao để tính mức ti�
 
 ## Sao lưu và khôi phục
 
-Sau khi đăng nhập, mở `/api/backup` để tải bản sao lưu JSON gồm đơn giá, hộ thuê, dữ liệu đầu kỳ và phiếu thu. Để khôi phục vào Worker còn trống, gửi tệp sao lưu qua `/api/import`. `curl` sẽ hỏi mật khẩu quản trị.
+Mở `/api/backup` để tải bản sao lưu JSON gồm đơn giá, hộ thuê, dữ liệu đầu kỳ và phiếu thu. Để khôi phục vào Worker còn trống, gửi tệp sao lưu qua `/api/import`.
 
 ```bash
-curl --fail-with-body --user admin \
+curl --fail-with-body \
   --header 'Content-Type: application/json' \
   --data-binary @tiennhatro.backup.json \
   'https://tiennhatro-app.YOUR_SUBDOMAIN.workers.dev/api/import'
